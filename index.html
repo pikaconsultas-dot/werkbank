@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Werkbank — geprüfte Rechenkerne</title>
+  <style>
+    :root { color-scheme: light; --bg:#f3efe6; --paper:#fffdf8; --ink:#1c1915; --muted:#5e584e; --line:#ddd4c4; --accent:#0f6e56; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.5 "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+    main { max-width: 920px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 32px; line-height: 1.15; margin: 8px 0; }
+    p { margin: 0 0 12px; }
+    .muted { color: var(--muted); }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+    button { min-height: 44px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; }
+    button[aria-pressed="true"] { background: var(--accent); color: #f3faf7; border-color: var(--accent); }
+    .grid { display: grid; gap: 16px; }
+    @media (min-width: 800px) { .grid { grid-template-columns: 1fr 1fr; } }
+    form, article { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    label { display: grid; gap: 4px; margin-bottom: 12px; font-weight: 600; }
+    input { height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; font: inherit; background: #fff; color: var(--ink); }
+    .big { font-size: 32px; margin: 4px 0 12px; }
+    li { margin: 6px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <p class="muted">Technischer Nachweis. Keine simulierte Modellantwort. Nicht die Website eines Auftraggebers.</p>
+  <h1>Vier Rechenkerne, gleiche Engine.</h1>
+  <p class="muted">Das Beispiel des ROI-Rechners ist geprüft: 29.880 € über drei Jahre, Amortisation 11,1 Monate.</p>
+  <nav id="nav"></nav>
+  <div class="grid">
+    <form id="form"></form>
+    <article>
+      <p class="muted" id="headline"></p>
+      <p class="big" id="value"></p>
+      <ul id="lines"></ul>
+      <ul class="muted" id="assumptions"></ul>
+    </article>
+  </div>
+</main>
+<script>
+const eur = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const num = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
+const round = (n) => Math.round(n * 100) / 100;
+const money = (n) => eur.format(round(n));
+function roi(v) {
+  const gross = v.people * v.hoursPerWeek * v.hourlyCost * v.weeksPerYear;
+  const ads = [v.adoptionYear1, v.adoptionYear2, v.adoptionYear3];
+  const years = ads.map((a, i) => {
+    const saving = gross * a;
+    const cost = v.monthlyToolCost * 12 + (i === 0 ? v.implementationCost : 0);
+    return { saving, cost, net: saving - cost };
+  });
+  const totalNet = years.reduce((s, y) => s + y.net, 0);
+  const totalCost = years.reduce((s, y) => s + y.cost, 0);
+  const monthlyNet = years[0].saving / 12 - v.monthlyToolCost;
+  const payback = monthlyNet > 0 ? v.implementationCost / monthlyNet : null;
+  return {
+    headline: "Netz über 3 Jahre",
+    value: money(totalNet),
+    lines: [
+      ["Amortisation der Einführung", payback == null ? "nicht gedeckt" : num.format(payback) + " Monate"],
+      ["Rendite auf die Gesamtkosten", num.format((totalNet / totalCost) * 100) + " %"],
+      ["Monatliche Ersparnis in Jahr 1", money(years[0].saving / 12)],
+      ["Kosten über 3 Jahre", money(totalCost)]
+    ],
+    assumptions: [
+      "Die Amortisation teilt die Einführung durch den monatlichen Überschuss von Jahr 1.",
+      "Jahr 2 und 3 tragen nur die laufenden Werkzeugkosten."
+    ]
+  };
+}
+function voice(v) {
+  const baseline = round(v.calls * v.humanCostPerCall);
+  const ai = round(v.calls * v.avgMinutes * v.eurPerMinute);
+  const human = round(v.calls * (1 - v.containment) * v.humanCostPerCall);
+  const saving = round(baseline - (ai + human));
+  return {
+    headline: "Ersparnis pro Monat",
+    value: money(saving),
+    lines: [["Heute, nur Menschen", money(baseline)], ["Neue Monatssumme", money(ai + human)]],
+    assumptions: ["Jede angenommene Minute wird berechnet. Übergebene Anrufe kosten den vollen menschlichen Satz."]
+  };
+}
+function process(v) {
+  const labor = round((v.runs * v.minutes * v.hourly) / 60);
+  const errors = round(v.runs * v.errorRate * v.costPerError);
+  const remain = 1 - v.coverage;
+  const neu = round(labor * remain) + round(errors * remain) + v.software;
+  return {
+    headline: "Ersparnis pro Monat",
+    value: money(round(labor + errors) - neu),
+    lines: [["Arbeit heute", money(labor)], ["Neue Summe inkl. Software", money(neu)]],
+    assumptions: ["Die Abdeckung senkt Arbeit und Fehler im selben Verhältnis."]
+  };
+}
+function leads(v) {
+  const cur = v.visitors * v.conversion * v.closeRate * v.dealValue * v.margin;
+  const neu = v.visitors * v.conversion * (1 + v.relativeLift) * v.closeRate * v.dealValue * v.margin;
+  return {
+    headline: "Zusatzbeitrag pro Monat",
+    value: money(neu - cur - v.toolCost),
+    lines: [["Beitrag heute", money(cur)], ["Beitrag neu, vor Werkzeug", money(neu)]],
+    assumptions: ["Nur die Wandlung von Besuch zu Lead steigt, und zwar relativ."]
+  };
+}
+const tools = [
+  { id: "roi", name: "KI-ROI", fn: roi, fields: [
+    ["people", "Personen", 2, 1], ["hoursPerWeek", "Stunden pro Woche", 5, 0.5],
+    ["hourlyCost", "Stundensatz €", 40, 1], ["weeksPerYear", "Wochen pro Jahr", 46, 1],
+    ["adoptionYear1", "Nutzung Jahr 1 (0–1)", 0.6, 0.05], ["adoptionYear2", "Nutzung Jahr 2 (0–1)", 0.85, 0.05],
+    ["adoptionYear3", "Nutzung Jahr 3 (0–1)", 1, 0.05], ["implementationCost", "Einführung €", 8000, 100],
+    ["monthlyToolCost", "Werkzeug pro Monat €", 200, 10]
+  ]},
+  { id: "voice", name: "Voice-AI", fn: voice, fields: [
+    ["calls", "Anrufe pro Monat", 400, 10], ["avgMinutes", "Minuten je Anruf", 3, 0.5],
+    ["eurPerMinute", "Preis je Minute €", 0.08, 0.01], ["humanCostPerCall", "Mensch je Anruf €", 6, 0.5],
+    ["containment", "Anteil ohne Übergabe (0–1)", 0.55, 0.05]
+  ]},
+  { id: "process", name: "Prozess", fn: process, fields: [
+    ["runs", "Läufe pro Monat", 300, 10], ["minutes", "Minuten je Lauf", 12, 1],
+    ["hourly", "Stundensatz €", 35, 1], ["errorRate", "Fehlerquote (0–1)", 0.08, 0.01],
+    ["costPerError", "Kosten je Fehler €", 25, 5], ["coverage", "Abdeckung (0–1)", 0.7, 0.05],
+    ["software", "Software pro Monat €", 150, 10]
+  ]},
+  { id: "leads", name: "Leads", fn: leads, fields: [
+    ["visitors", "Besuche pro Monat", 5000, 100], ["conversion", "Besuch zu Lead (0–1)", 0.02, 0.005],
+    ["closeRate", "Lead zu Kunde (0–1)", 0.15, 0.01], ["dealValue", "Auftragswert €", 1200, 50],
+    ["margin", "Deckungsbeitrag (0–1)", 0.4, 0.05], ["relativeLift", "Relative Steigerung", 0.25, 0.05],
+    ["toolCost", "Werkzeug pro Monat €", 300, 10]
+  ]}
+];
+let current = 0;
+const nav = document.getElementById("nav");
+const form = document.getElementById("form");
+function read() {
+  const v = {};
+  for (const el of form.querySelectorAll("input")) v[el.name] = Number(el.value);
+  return v;
+}
+function paint() {
+  const tool = tools[current];
+  const out = tool.fn(read());
+  document.getElementById("headline").textContent = out.headline;
+  document.getElementById("value").textContent = out.value;
+  document.getElementById("lines").innerHTML = out.lines.map(([a, b]) => "<li>" + a + ": <strong>" + b + "</strong></li>").join("");
+  document.getElementById("assumptions").innerHTML = out.assumptions.map((a) => "<li>" + a + "</li>").join("");
+}
+function show(i) {
+  current = i;
+  [...nav.children].forEach((b, n) => b.setAttribute("aria-pressed", String(n === i)));
+  const tool = tools[i];
+  form.innerHTML = tool.fields.map(([key, label, value, step]) =>
+    "<label>" + label + "<input name=\"" + key + "\" type=\"number\" step=\"" + step + "\" value=\"" + value + "\"></label>").join("");
+  form.querySelectorAll("input").forEach((el) => el.addEventListener("input", paint));
+  paint();
+}
+tools.forEach((tool, i) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = tool.name;
+  b.addEventListener("click", () => show(i));
+  nav.appendChild(b);
+});
+show(0);
+</script>
+</body>
+</html>
